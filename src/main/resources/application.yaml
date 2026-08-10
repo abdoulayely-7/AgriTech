@@ -1,3 +1,45 @@
 spring:
   application:
     name: AgriTech
+
+# Swagger UI affiche le contrat lui-meme, servi tel quel depuis
+# src/main/resources/static/api/subsidies.yaml, et non une documentation
+# redecouverte depuis le code : en API-first, le contrat est la reference.
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    url: /api/subsidies.yaml
+  api-docs:
+    path: /v3/api-docs
+
+agritech:
+  # Bareme fixe par le Ministere de l'Agriculture. Toute revision de la
+  # legislation se fait ici, sans toucher au moteur de calcul.
+  subsidy:
+    # Besoin 1 : taux de reference des cultures d'exportation (XOF/hectare)
+    export-crop-rate-per-hectare: 50000
+    # Besoin 1 : les cultures vivrieres percoivent le double
+    staple-crop-rate-multiplier: 2
+    # Besoin 2 : bonification de transition ecologique (15% de la subvention de base)
+    organic-bonus-rate: 0.15
+    # Besoin 3 : decote pour sous-production inexpliquee (50%)
+    under-production-penalty-rate: 0.50
+    # Besoin 4 : fonds d'urgence forfaitaire en cas de secheresse severe (XOF)
+    drought-emergency-fund: 1500000
+    # Besoin 5 : au-dela de ce montant, controle phytosanitaire obligatoire (XOF)
+    audit-threshold: 10000000
+    # Besoin 3 : seuils critiques de rendement par culture (kg/hectare)
+    critical-yield-per-hectare:
+      MIL: 700
+      SORGHO: 800
+      MAIS: 1500
+      RIZ: 2500
+      ARACHIDE: 900
+      COTON: 1000
+      ANACARDE: 600
+
+  client:
+    meteorology:
+      base-url: http://localhost:8081
+    inspection:
+      base-url: http://localhost:8082

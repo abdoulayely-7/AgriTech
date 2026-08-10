@@ -1,0 +1,232 @@
+openapi: 3.0.3
+
+info:
+  title: API des subventions agricoles
+  description: |
+    Instruction des bilans de fin de saison des exploitations pour le compte du
+    Ministere de l'Agriculture : subvention de souverainete alimentaire,
+    bonification de transition ecologique, penalite de sous-production,
+    indemnites climatiques et controle anti-fraude.
+
+    Ce document est la source de verite du contrat : les interfaces et les
+    modeles Java exposes en sont generes. Toute evolution de l'API commence
+    ici.
+  version: 1.0.0
+  contact:
+    name: Ministere de l'Agriculture - Direction du numerique
+
+servers:
+  - url: http://localhost:8080
+    description: Environnement de developpement
+
+tags:
+  - name: subsidies
+    description: Instruction des declarations de fin de saison
+
+paths:
+  /api/v1/subsidies/declarations:
+    post:
+      tags: [subsidies]
+      operationId: submitFarmDeclaration
+      summary: Instruire une declaration de fin de saison
+      description: |
+        Calcule la subvention de base, les bonus ecologiques et les indemnites
+        climatiques, puis declenche un controle sur site lorsque le montant
+        alloue depasse le seuil reglementaire.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FarmDeclarationRequest'
+      responses:
+        '201':
+          description: Declaration instruite
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FarmSubsidyResponse'
+        '400':
+          description: Payload invalide
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          description: Regle metier non respectee
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+
+components:
+  schemas:
+
+    FarmDeclarationRequest:
+      type: object
+      description: Bilan de fin de saison soumis par une exploitation
+      required:
+        - farmerRegistrationNumber
+        - farmerName
+        - region
+        - cropType
+        - cultivatedArea
+        - declaredYield
+        - declarationDate
+      properties:
+        farmerRegistrationNumber:
+          type: string
+          description: Numero d'immatriculation de l'exploitant
+          pattern: '^SN-\d{4}-\d{6}$'
+          example: SN-2026-004512
+        farmerName:
+          type: string
+          minLength: 1
+          example: Aminata Ndiaye
+        region:
+          type: string
+          description: Region administrative de l'exploitation
+          minLength: 1
+          example: Kaolack
+        cropType:
+          type: string
+          description: Culture declaree pour la campagne
+          enum: [MIL, SORGHO, MAIS, RIZ, ARACHIDE, COTON, ANACARDE]
+          example: ARACHIDE
+        cultivatedArea:
+          type: number
+          description: Superficie cultivee, en hectares
+          minimum: 0.1
+          maximum: 10000
+          example: 12.5
+        declaredYield:
+          type: number
+          description: Production totale declaree sur la campagne, en kilogrammes
+          minimum: 0
+          example: 13750
+        organicCertification:
+          $ref: '#/components/schemas/OrganicCertificationRequest'
+        declarationDate:
+          type: string
+          format: date
+          description: Date de depot de la declaration, jamais future
+          example: '2026-06-15'
+
+    OrganicCertificationRequest:
+      type: object
+      description: Certification Agriculture Biologique, si l'exploitation en detient une
+      required:
+        - reference
+        - validUntil
+      properties:
+        reference:
+          type: string
+          minLength: 1
+          example: BIO-SN-2026-0871
+        validUntil:
+          type: string
+          format: date
+          description: Dernier jour de validite du certificat
+          example: '2026-12-31'
+
+    FarmSubsidyResponse:
+      type: object
+      description: |
+        Detail financier de la decision. Tous les postes du calcul sont exposes,
+        et non le seul montant final : l'exploitant doit pouvoir verifier ligne
+        a ligne comment son aide est construite.
+      required:
+        - farmerRegistrationNumber
+        - status
+        - climateStatus
+        - baseSubsidy
+        - ecologicalBonus
+        - underProductionPenalty
+        - climateCompensation
+        - finalAmount
+        - appliedRules
+      properties:
+        farmerRegistrationNumber:
+          type: string
+          example: SN-2026-004512
+        status:
+          type: string
+          description: |
+            ACCORDEE : fonds alloues.
+            EN_ATTENTE_AUDIT : fonds geles tant que l'Inspection Phytosanitaire
+            n'a pas rendu ses conclusions.
+          enum: [ACCORDEE, EN_ATTENTE_AUDIT]
+          example: EN_ATTENTE_AUDIT
+        climateStatus:
+          type: string
+          description: Etat publie par l'Agence Nationale de Meteorologie
+          enum: [NORMAL, SECHERESSE_MODEREE, SECHERESSE_SEVERE, INONDATION, INDISPONIBLE]
+          example: SECHERESSE_SEVERE
+        baseSubsidy:
+          type: number
+          description: Subvention de souverainete alimentaire, en XOF
+          example: 12000000
+        ecologicalBonus:
+          type: number
+          description: Bonification de transition ecologique, en XOF
+          example: 1800000
+        underProductionPenalty:
+          type: number
+          description: Decote pour sous-production inexpliquee, en XOF
+          example: 0
+        climateCompensation:
+          type: number
+          description: Indemnite climatique forfaitaire, en XOF
+          example: 1500000
+        finalAmount:
+          type: number
+          description: Montant final alloue, en XOF
+          example: 15300000
+        auditReference:
+          type: string
+          description: Reference du controle sur site, si declenche
+          nullable: true
+          example: CTRL-2026-000198
+        appliedRules:
+          type: array
+          description: Regles du bareme effectivement appliquees
+          items:
+            type: string
+          example:
+            - Subvention de souverainete alimentaire
+            - Bonification de transition ecologique
+            - Fonds d'urgence secheresse severe
+
+    ApiError:
+      type: object
+      description: Erreur au format RFC 7807
+      properties:
+        type:
+          type: string
+          format: uri
+          example: https://api.lydevtech.com/problems/validation
+        title:
+          type: string
+          example: Payload invalide
+        status:
+          type: integer
+          format: int32
+          example: 400
+        detail:
+          type: string
+          example: La declaration soumise comporte des champs invalides
+        instance:
+          type: string
+          example: /api/v1/subsidies/declarations
+        code:
+          type: string
+          description: Code metier, present sur les erreurs 422
+          example: CONTROLE_INDISPONIBLE
+        errors:
+          type: object
+          description: Champs invalides, present sur les erreurs 400
+          additionalProperties:
+            type: string
+        timestamp:
+          type: string
+          format: date-time
